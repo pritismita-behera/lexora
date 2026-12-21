@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from core.database import get_db
-from domain.models import Category
+from domain.models import Category, Book
 from domain.schemas import CategoryCreate, CategoryRead
 
 router = APIRouter(prefix="/categories", tags=["categories"])
@@ -47,6 +47,8 @@ def update_category(category_id: int, category: CategoryCreate, db: Session = De
 def delete_category(category_id: int, db: Session = Depends(get_db)):
     record = db.get(Category, category_id)
     if record is None: raise HTTPException(404, "Category not found.")
+    if db.query(Book).filter(Book.category_id == category_id).count():
+        raise HTTPException(400, "This category is linked to books and cannot be deleted.")
     try: db.delete(record); db.commit()
     except IntegrityError as error:
-        db.rollback(); raise HTTPException(409, "This category is used by a book and cannot be deleted.") from error
+        db.rollback(); raise HTTPException(400, "This category is linked to books and cannot be deleted.") from error

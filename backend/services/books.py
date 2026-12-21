@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from domain.models import Book
+from domain.models import Author, Book
 from domain.schemas import BookCreate, BookUpdate
 
 
@@ -18,7 +18,15 @@ def get_book(db: Session, book_id: int):
 
 
 def create_book(db: Session, book: BookCreate):
-    record = Book(**book.model_dump())
+    values = book.model_dump()
+    if values.get("author_id"):
+        author = db.get(Author, values["author_id"])
+        if author is None:
+            raise ValueError("Select a valid author record.")
+        values["author"] = author.name
+    if not values.get("author"):
+        raise ValueError("Select an author record.")
+    record = Book(**values)
     db.add(record)
     db.commit()
     db.refresh(record)
@@ -31,6 +39,12 @@ def update_book(db: Session, record: Book, book: BookUpdate):
     effective_available = changes.get("available_copies", record.available_copies)
     if effective_available is not None and effective_total is not None and effective_available > effective_total:
         raise ValueError("available_copies cannot exceed total_copies")
+    author_id = changes.get("author_id", record.author_id)
+    if author_id is not None and ("author_id" in changes or "author" in changes):
+        author = db.get(Author, author_id)
+        if author is None:
+            raise ValueError("Select a valid author record.")
+        changes["author"] = author.name
     for field, value in changes.items():
         setattr(record, field, value)
     db.commit()

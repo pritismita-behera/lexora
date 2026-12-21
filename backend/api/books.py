@@ -1,15 +1,64 @@
 import logging
+import csv
+import io
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from core.database import get_db
 from domain.schemas import BookCreate, BookRead, BookUpdate
 from services import books as book_service
+from domain.models import Author, Publisher, Category
 
 router = APIRouter(prefix="/books", tags=["books"])
 logger = logging.getLogger("lexora.books")
+
+IMPORT_COLUMNS = ["Book ID", "Title", "Author", "Author ID", "Publisher", "Publisher ID", "Category", "Category ID", "ISBN", "Edition", "Published Year", "Description", "Total Copies", "Available Copies", "Status", "Location"]
+
+
+@router.post("/import")
+async def import_books(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    if not (file.filename or "").lower().endswith(".csv"):
+        raise HTTPException(400, "Please upload a CSV file.")
+    try:
+        content = (await file.read()).decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(content))
+        if reader.fieldnames != IMPORT_COLUMNS:
+            raise HTTPException(422, detail={"message": "CSV columns do not match the Entry template.", "expected": IMPORT_COLUMNS})
+        imported, errors = 0, []
+        for row_number, row in enumerate(reader, start=2):
+            try:
+                title, author_name = (row.get("Title") or "").strip(), (row.get("Author") or "").strip()
+                if not title or not author_name:
+                    raise ValueError("Title and Author are required.")
+                def resolve(model, id_column, name_column, name_value):
+                    raw_id = (row.get(id_column) or "").strip()
+                    record = db.get(model, int(raw_id)) if raw_id else None
+                    if record is None and name_value:
+                        field = "category_name" if model is Category else "name"
+                        record = db.query(model).filter(getattr(model, field).ilike(name_value)).first()
+                    if record is None and name_value:
+                        field = "category_name" if model is Category else "name"
+                        record = model(**{field: name_value})
+                        db.add(record); db.flush()
+                    if record is None: raise ValueError(f"{name_column} is required.")
+                    return record
+                author = resolve(Author, "Author ID", "Author", author_name)
+                publisher = resolve(Publisher, "Publisher ID", "Publisher", (row.get("Publisher") or "").strip())
+                category = resolve(Category, "Category ID", "Category", (row.get("Category") or "").strip())
+                def optional_int(key):
+                    value = (row.get(key) or "").strip()
+                    return int(value) if value else None
+                payload = BookCreate(title=title, author=author_name, author_id=author.author_id, publisher_id=publisher.publisher_id, category_id=category.category_id, category=category.category_name, isbn=(row.get("ISBN") or "").strip() or None, edition=(row.get("Edition") or "").strip() or None, published_year=optional_int("Published Year"), description=(row.get("Description") or "").strip() or None, total_copies=int((row.get("Total Copies") or "1").strip()), available_copies=int((row.get("Available Copies") or "1").strip()), status=(row.get("Status") or "available").strip().lower(), location=(row.get("Location") or "").strip() or None)
+                book_service.create_book(db, payload)
+                imported += 1
+            except Exception as error:
+                db.rollback()
+                errors.append({"row": row_number, "reason": str(error)})
+        return {"imported": imported, "failed": len(errors), "errors": errors}
+    except UnicodeDecodeError as error:
+        raise HTTPException(400, "CSV must be UTF-8 encoded.") from error
 
 
 def _database_error(db: Session, error: SQLAlchemyError):

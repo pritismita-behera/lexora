@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, event
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, Numeric, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -79,6 +79,10 @@ class Author(AuditMixin, Base):
     nationality: Mapped[str | None] = mapped_column(String(100), nullable=True)
     books: Mapped[list[Book]] = relationship(back_populates="author_record")
 
+    @property
+    def book_count(self) -> int:
+        return len(self.books)
+
 
 class Publisher(AuditMixin, Base):
     __tablename__ = "publishers"
@@ -90,6 +94,10 @@ class Publisher(AuditMixin, Base):
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     books: Mapped[list[Book]] = relationship(back_populates="publisher_record")
 
+    @property
+    def book_count(self) -> int:
+        return len(self.books)
+
 
 class Category(AuditMixin, Base):
     __tablename__ = "categories"
@@ -98,6 +106,10 @@ class Category(AuditMixin, Base):
     category_name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     books: Mapped[list[Book]] = relationship(back_populates="category_record")
+
+    @property
+    def book_count(self) -> int:
+        return len(self.books)
 
 
 class User(AuditMixin, Base):
@@ -132,5 +144,12 @@ class BookIssue(AuditMixin, Base):
     book_id: Mapped[int] = mapped_column(ForeignKey("books.book_id"), nullable=False, index=True)
     issue_date: Mapped[date] = mapped_column(Date, default=date.today, nullable=False)
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
-    return_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    status: Mapped[str] = mapped_column(String(30), nullable=False, default="issued")
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="active")
+    fine_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False, default=0)
+    book: Mapped[Book] = relationship()
+    user: Mapped[User] = relationship()
+
+    @property
+    def return_date(self):
+        return self.returned_at.date() if self.returned_at else None
