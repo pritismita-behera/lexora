@@ -51,7 +51,7 @@ def ensure_audit_columns() -> None:
                 if "status" in existing:
                     connection.execute(text("UPDATE `book_issues` SET `status` = 'active' WHERE `status` = 'issued'"))
         return
-    for table in ("books", "authors", "publishers", "categories", "users", "admins", "book_issues"):
+    for table in ("books", "authors", "publishers", "categories", "users", "admins", "book_issues", "notices"):
         if not inspector.has_table(table):
             continue
         existing = {column["name"] for column in inspector.get_columns(table)}
