@@ -12,7 +12,7 @@ def _to_naive_utc(value: datetime | None) -> datetime | None:
 
 class BookFields(BaseModel):
     title: str = Field(min_length=1, max_length=255)
-    author: str = Field(min_length=1, max_length=255)
+    author: str | None = Field(default=None, min_length=1, max_length=255)
     isbn: str | None = Field(default=None, max_length=20)
     description: str | None = None
     category: str | None = Field(default=None, max_length=120)
@@ -74,6 +74,7 @@ class AuthorCreate(BaseModel):
 class AuthorRead(AuthorCreate):
     model_config = ConfigDict(from_attributes=True)
     author_id: int
+    book_count: int = 0
     created_by: int | None = None
     updated_by: int | None = None
     created_date: datetime
@@ -90,6 +91,7 @@ class PublisherCreate(BaseModel):
 class PublisherRead(PublisherCreate):
     model_config = ConfigDict(from_attributes=True)
     publisher_id: int
+    book_count: int = 0
     created_by: int | None = None
     updated_by: int | None = None
     created_date: datetime
@@ -104,6 +106,7 @@ class CategoryCreate(BaseModel):
 class CategoryRead(CategoryCreate):
     model_config = ConfigDict(from_attributes=True)
     category_id: int
+    book_count: int = 0
     created_by: int | None = None
     updated_by: int | None = None
     created_date: datetime
@@ -146,8 +149,9 @@ class BookIssueRead(BookIssueCreate):
     model_config = ConfigDict(from_attributes=True)
     issue_id: int
     issue_date: date
-    return_date: date | None
+    returned_at: datetime | None
     status: str
+    fine_amount: float = 0
     created_by: int | None = None
     updated_by: int | None = None
     created_date: datetime

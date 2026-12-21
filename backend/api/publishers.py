@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from core.database import get_db
-from domain.models import Publisher
+from domain.models import Publisher, Book
 from domain.schemas import PublisherCreate, PublisherRead
 
 router = APIRouter(prefix="/publishers", tags=["publishers"])
@@ -47,6 +47,8 @@ def update_publisher(publisher_id: int, publisher: PublisherCreate, db: Session 
 def delete_publisher(publisher_id: int, db: Session = Depends(get_db)):
     record = db.get(Publisher, publisher_id)
     if record is None: raise HTTPException(404, "Publisher not found.")
+    if db.query(Book).filter(Book.publisher_id == publisher_id).count():
+        raise HTTPException(400, "This publisher is linked to books and cannot be deleted.")
     try: db.delete(record); db.commit()
     except IntegrityError as error:
-        db.rollback(); raise HTTPException(409, "This publisher is used by a book and cannot be deleted.") from error
+        db.rollback(); raise HTTPException(400, "This publisher is linked to books and cannot be deleted.") from error
